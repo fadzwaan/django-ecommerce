@@ -1,0 +1,64 @@
+# Modernization of Django Ecommerce Project
+
+The project is currently using outdated versions of Django and the Stripe API. This plan outlines the steps to upgrade the environment and refactor the payment flow to use modern best practices.
+
+## User Review Required
+
+> [!IMPORTANT]
+> - **Breaking Changes**: Upgrading Django from 2.2 to 4.2+ (LTS) involves significant changes. Some third-party packages (like `allauth`) might need major version jumps.
+> - **Data Integrity**: Converting `FloatField` to `DecimalField` for currency is critical for precision but requires a database migration.
+> - **Stripe API**: Moving from `Charges` (Legacy) to `PaymentIntents` (Current) changes both backend and frontend payment flows.
+> - **Settings**: We'll modernize the settings structure (using `pathlib`) and remove deprecated settings like `USE_L10N`.
+
+## Proposed Changes
+
+### Dependencies & Environment
+#### [MODIFY] [requirements.txt](file:///c:/Users/fadzw/Downloads/django-ecommerce/requirements.txt)
+- Upgrade `Django` to `4.2.10` (LTS).
+- Upgrade [stripe](file:///c:/Users/fadzw/Downloads/django-ecommerce/templates/payment.html#230-243) to latest (`^11.0.0`).
+- Upgrade `Pillow`, `django-allauth`, `django-countries`, and `django-crispy-forms`.
+- Add `django-crispy-bootstrap4` (as `crispy-forms` no longer includes template packs by default in newer versions).
+
+### Settings Modernization
+#### [MODIFY] [base.py](file:///c:/Users/fadzw/Downloads/django-ecommerce/djecommerce/settings/base.py)
+- Refactor `BASE_DIR` using `pathlib.Path`.
+- Remove deprecated `USE_L10N = True`.
+- Set `DEFAULT_AUTO_FIELD = 'django.db.models.BigAutoField'`.
+- Update `TEMPLATES` and `STATICFILES_DIRS` to use `Path` objects instead of `os.path.join`.
+
+### Models & Data
+#### [MODIFY] [models.py](file:///c:/Users/fadzw/Downloads/django-ecommerce/core/models.py)
+- **Currency Precision**: Change `FloatField` to `DecimalField` (e.g., `max_digits=10, decimal_places=2`) for:
+    - `Item.price`
+    - `Item.discount_price`
+    - `Payment.amount`
+    - `Coupon.amount`
+- **Modern ID Storage**: Update [Payment](file:///c:/Users/fadzw/Downloads/django-ecommerce/core/models.py#152-161) model to store `payment_intent_id`.
+
+### Backend Logic
+#### [MODIFY] [views.py](file:///c:/Users/fadzw/Downloads/django-ecommerce/core/views.py)
+- **Payment Flow**: Refactor [PaymentView](file:///c:/Users/fadzw/Downloads/django-ecommerce/core/views.py#209-346) to:
+    1. Create a `PaymentIntent` on `GET`.
+    2. Pass the `client_secret` to the frontend.
+    3. Handle `PaymentIntent` confirmation/status on `POST`.
+- **Refactoring**: Extract complex checkout/payment logic into helper methods or model managers to improve maintainability.
+
+### Frontend Integration
+#### [MODIFY] [payment.html](file:///c:/Users/fadzw/Downloads/django-ecommerce/templates/payment.html)
+- **Stripe Elements**: Switch from `stripe.createToken` to `stripe.confirmCardPayment`.
+- **UI/UX**: Improve the payment form to handle modern Stripe error messages and loading states.
+- **JS Modernization**: Transition some jQuery-based toggles to modern Vanilla JS (where feasible).
+
+## Verification Plan
+
+### Automated Tests
+- Run Django system check: `python manage.py check`
+- Run migrations: `python manage.py makemigrations` and `python manage.py migrate`
+- (If any tests exist) `python manage.py test`
+
+### Manual Verification
+1. Navigate to the home page and add an item to the cart.
+2. Proceed to checkout and enter billing/shipping details.
+3. On the payment page, verify that the new Stripe Elements (PaymentIntents) load correctly.
+4. Complete a test payment using a Stripe test card (e.g., 4242...4242).
+5. Verify that the order is marked as ordered and the payment record is created in the admin panel.
